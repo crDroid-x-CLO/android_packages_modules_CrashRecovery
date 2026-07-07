@@ -234,7 +234,8 @@ public final class RollbackPackageHealthObserver implements PackageHealthObserve
                     () ->
                             rollbackPackage(
                                     rollback, failedPackage, rollbackReason, failedPackageName));
-        } else if (!lowImpactRollbacks.isEmpty()) {
+        } else if (shouldInvokeFallbackRollback(
+                failedPackageName, rollbackReason, lowImpactRollbacks)) {
             // Apply all available low impact rollbacks.
             mHandler.post(
                     () ->
@@ -320,6 +321,27 @@ public final class RollbackPackageHealthObserver implements PackageHealthObserve
         } catch (PackageManager.NameNotFoundException e) {
             return false;
         }
+    }
+
+    /**
+     * Evaluates whether an unexplained crash in the given package is critical enough to warrant
+     * triggering a device-wide rollback of all available low-impact updates.
+     */
+    private boolean shouldInvokeFallbackRollback(
+            @Nullable String failedPackageName,
+            @FailureReasons int rollbackReason,
+            List<RollbackInfo> lowImpactRollbacks) {
+        if (lowImpactRollbacks == null || lowImpactRollbacks.isEmpty()) {
+            return false;
+        }
+        if (rollbackReason == PackageWatchdog.FAILURE_REASON_NATIVE_CRASH) {
+            return true;
+        }
+        if (failedPackageName == null) {
+            return false;
+        }
+        return isPersistentSystemApp(failedPackageName)
+                || isModule(failedPackageName);
     }
 
     private void assertInWorkerThread() {
